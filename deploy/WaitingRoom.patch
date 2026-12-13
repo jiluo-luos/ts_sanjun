@@ -1,0 +1,30 @@
+diff --git a/Fk/Pages/Common/WaitingRoom.qml b/Fk/Pages/Common/WaitingRoom.qml
+index 5c71093f..5d31c2b3 100644
+--- a/Fk/Pages/Common/WaitingRoom.qml
++++ b/Fk/Pages/Common/WaitingRoom.qml
+@@ -265,6 +265,25 @@ W.PageBase {
+           model: photoModel
+ 
+           AvatarCardItem {
++            // ts_sanjun seats begin
++            Loader {
++              z: 9
++              anchors.horizontalCenter: parent.horizontalCenter
++              anchors.bottom: parent.bottom
++              id: tsSeatLoader
++              property var tsRoom: Lua.client.settings
++              active: tsRoom?.gameMode === "ts_bo5" && !!tsRoom?._mode?.tsCode?.trim() && !!model.screenName
++              source: active ? Cpp.path + "/packages/ts_sanjun/Seat.qml" : ""
++              onLoaded: {
++                item.owner = Qt.binding(() => model.isOwner)
++                item.config = Qt.binding(() => tsRoom?._mode)
++              }
++              Connections {
++                target: infoContainer
++                function onSettingsChanged() { tsSeatLoader.tsRoom = Lua.client.settings }
++              }
++            }
++            // ts_sanjun seats end
+             playerid: model.id
+             avatar: model.avatar
+             screenName: Config.hideScreenName ? (model.screenName ? Lua.tr("Player") + (index + 1) : null) : model.screenName
