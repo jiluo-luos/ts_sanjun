@@ -10,12 +10,14 @@ GraphicsBox {
   id: root
   objectName: "tsPick"
   property var request: null
+  property var banned: []
   property var display: []
   anchors.centerIn: parent
   movable: false
   function begin(req) {
     picks = []
-    if (stage !== req.stage) {
+    banned = Array.from(req.banned || [])
+    if (!stage || req.stage === "deploy") {
       display = req.display
       area.contentY = 0
     }
@@ -57,7 +59,7 @@ GraphicsBox {
   height: 474
   title.text: "第 " + matchNo + " 局   ·   " + slot + " 号座  " + (isRed ? "红方" : "蓝方") +
     "      " + (!request ? "等待对方确认…" : stage === "pick" ? "选取 " + amount + " 名武将" :
-      stage === "ban" ? "同时禁用对方 2 将" : "按顺序选择   主帅 → 左先锋 → 右先锋")
+      stage === "ban" ? "公共池禁用 " + amount + " 将   ·   红 1 → 蓝 2 → 红 1" : "按顺序选择   主帅 → 左先锋 → 右先锋")
   function names(arr) { return Array.from(arr || []).map(g => Lua.tr(g)).join("  ") }
   Column {
     x: 20; y: 49; spacing: 4
@@ -75,10 +77,13 @@ GraphicsBox {
     id: area
     x: 19; y: 105; width: 786; height: 300
     clip: true
-    contentHeight: grid.implicitHeight
+    contentHeight: grid.implicitHeight * grid.scale
     ScrollBar.vertical: ScrollBar {}
     Grid {
       id: grid
+      transformOrigin: Item.TopLeft
+      scale: root.display.length > 16 ? 0.73 : 1
+      x: (area.width - implicitWidth * scale) / 2
       columns: 8
       spacing: 5
       Repeater {
@@ -87,7 +92,12 @@ GraphicsBox {
           required property string modelData
           dataModel: Ltk.createGeneralCardModel(modelData)
           selectable: !!root.request && root.candidates.includes(modelData)
-          opacity: root.candidates.includes(modelData) ? 1 : 0.3
+          opacity: root.candidates.includes(modelData) || root.banned.includes(modelData) ? 1 : 0.3
+          Rectangle {
+            anchors.fill: parent; color: "#aa260d11"
+            visible: root.banned.includes(modelData)
+            Text { anchors.centerIn: parent; text: "已禁"; color: "#ffc3ad"; font.bold: true; font.pixelSize: 22 }
+          }
           chosenInBox: root.picks.includes(modelData)
           onClicked: {
             if (!selectable) return

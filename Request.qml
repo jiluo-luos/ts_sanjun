@@ -15,6 +15,7 @@ Item {
   property int matchNo
   property bool isRed
   property var score
+  property var banned
   property var display
   property var candidates
   property var ours

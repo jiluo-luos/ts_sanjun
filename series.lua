@@ -34,12 +34,27 @@ function M.plan(first)
   return {1,2,2,2,2,2,2,2,2,2,1}
 end
 
--- Each match stores {winning slot, {slot1 picks, slot2 picks},
--- {banned from slot1, banned from slot2}, {slot1 lineup, slot2 lineup}}.
+function M.banPlan(red)
+  return {{red,1},{3-red,2},{red,1}}
+end
+
+function M.poolSize(mode,first)
+  if mode=="ts_standard" then return 20 end
+  return first and 24 or 10
+end
+
+function M.minimum(mode)
+  return mode=="ts_bo5" and 64 or M.poolSize(mode,true)
+end
+
+-- Match = {winning slot, picks by slot, public bans in order, lineup by slot}.
+-- Older matches store two lists of post-pick bans instead of four public bans.
 function M.restore(pool, history, usable, tournament)
   array(pool,#pool)
   array(history,#history)
-  assert(#history<=5 and #pool>=(tournament and 44 or 20))
+  assert(#history<=5 and #pool>=20)
+  if tournament and #history==0 then assert(#pool>=M.minimum("ts_bo5")) end
+  local publicStarted=false
   local left={}
   for i,id in ipairs(pool) do
     assert(type(id)=="string" and usable(id) and (i==1 or id>pool[i-1]))
@@ -51,19 +66,35 @@ function M.restore(pool, history, usable, tournament)
     array(h,4)
     local win,new,ban,line=table.unpack(h)
     assert(win==1 or win==2)
-    array(new,2) array(ban,2) array(line,2)
+    array(new,2) array(line,2)
+    local legacy=#ban==2
+    if legacy then
+      assert(not publicStarted)
+      array(ban,2)
+    else
+      publicStarted=true
+      array(ban,4)
+      for _,id in ipairs(ban) do
+        assert(left[id])
+        left[id]=nil
+      end
+    end
     for k=1,2 do
       array(new[k],i==1 and 10 or 3)
-      array(ban[k],2) array(line[k],3)
+      array(line[k],3)
       local team=s.bench[k]
       for _,id in ipairs(new[k]) do
         assert(left[id])
         left[id]=nil
         team[#team+1]=id
       end
-      local eligible=M.without(team,ban[k])
-      assert(#eligible==8 and #M.without(eligible,line[k])==5)
+      if legacy then
+        array(ban[k],2)
+        local eligible=M.without(team,ban[k])
+        assert(#eligible==8 and #M.without(eligible,line[k])==5)
+      end
       s.bench[k]=M.without(team,line[k])
+      assert(#s.bench[k]==7)
     end
     s.score[win]=s.score[win]+1
     s.done=s.score[win]==3
