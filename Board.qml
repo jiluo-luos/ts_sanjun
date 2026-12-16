@@ -31,7 +31,7 @@ Item {
       if (i===0 || i===1 || i===5) a.push(m)
       if (m.playerid === Cpp.self.id) current = m
     }
-    army = a
+    if (a.length !== army.length || a.some((m,i) => army[i] !== m)) army = a
     scene.tablePile.y = h/2 - scene.tablePile.height/2
     scene.tablePile.width = w * 0.36
     scene.tablePile.x = w * 0.32
@@ -43,10 +43,35 @@ Item {
     inspect = null
     if (!Config.observing) Db.saveModeSettings("ts_last",{code:info[0]})
   }
-  Component.onCompleted: Qt.callLater(layout)
+  // A controlled vanguard still has a battlefield photo. Never substitute the hand area.
+  function drawLine(from, to) {
+    if (from === to) return
+    const a = scene.dataModel.getPhoto(from)?.photoItem
+    const b = scene.dataModel.getPhoto(to)?.photoItem
+    if (!a || !b) return
+    const start = scene.mapFromItem(a,a.width/2,a.height/2)
+    const end = scene.mapFromItem(b,b.width/2,b.height/2)
+    const line = indicator.createObject(scene,{start:start,end:[end],color:"#96943D"})
+    line.finished.connect(line.destroy)
+    line.running = true
+  }
+  Component { id: indicator; IndicatorLine {} }
+  function animate(sender,data) {
+    if (data.type !== "Indicate") return scene.doAnimate(sender,data)
+    layout()
+    for (const group of data.to) {
+      if (!group.length) continue
+      drawLine(data.from,group[0])
+      for (const target of group.slice(1)) drawLine(group[0],target)
+    }
+  }
+  Component.onCompleted: {
+    if (typeof scene.doAnimate === "function") scene.addCallback(Command.Animate,board.animate)
+    Qt.callLater(layout)
+  }
   Connections {
     target: board.scene.dataModel
-    function onSeatChanged() { Qt.callLater(board.layout) }
+    function onSeatChanged() { board.layout() }
     function onPopupReady(command,data,model) {
       if (command === Command.GameOver) board.save()
       board.inspect = null
@@ -59,15 +84,15 @@ Item {
   }
   Repeater {
     model: board.army
-    delegate: Button {
+    delegate: Item {
       required property var modelData
-      property var pic: modelData.photoItem
-      visible: !!pic && !!modelData.general && !board.result && !Config.observing
-      x: pic ? pic.x + pic.width/2 - width/2 : 0
-      y: pic ? pic.y + pic.height*(1+pic.scale)/2 - 12 : 0
-      height: 26; width: 106
-      text: "查看 " + modelData.seatNumber + " 号手牌"
-      onClicked: board.inspect = board.inspect === modelData ? null : modelData
+      readonly property var pic: modelData.photoItem
+      parent: pic || board
+      anchors.fill: parent
+      TapHandler {
+        enabled: !!pic && !!modelData.general && !board.result && !Config.observing
+        onLongPressed: board.inspect = modelData
+      }
     }
   }
   GeneralCardItem {
@@ -128,4 +153,3 @@ Item {
     }
   }
 }
-

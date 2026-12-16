@@ -5,6 +5,7 @@ import Fk.Components.Common
 import LunarLtk
 import LunarLtk.Components
 import LunarLtk.Pages.Popups
+import LunarLtk.Models.Popups
 
 GraphicsBox {
   id: root
@@ -14,7 +15,35 @@ GraphicsBox {
   property var display: []
   anchors.centerIn: parent
   movable: false
+  property bool quick: false
+  property bool freeAssign: false
+  property string notice: ""
+  ChooseGeneralModel {
+    id: chooser
+    onGeneralChanged: (idx,name) => {
+      if (!root.freeAssign || !root.request) return
+      const cards = root.display.slice()
+      if (cards.includes(name)) {
+        root.notice = "该武将已在候选中"
+        return
+      }
+      const old = cards[idx]
+      cards[idx] = name
+      root.picks = root.picks.map(g => g === old ? name : g)
+      root.candidates = cards
+      root.display = cards
+      root.notice = ""
+    }
+  }
+  function assign(idx) {
+    if (!freeAssign || !request) return
+    chooser.generals = display.slice()
+    Ltk.roomScene.showInfoPopup(Qt.createComponent("LunarLtk.Pages.InfoPopups","FreeAssign"),
+      {dataModel:chooser,index:idx})
+  }
   function begin(req) {
+    quick = req.quick
+    freeAssign = req.freeAssign
     picks = []
     banned = Array.from(req.banned || [])
     if (!stage || req.stage === "deploy") {
@@ -61,7 +90,13 @@ GraphicsBox {
     "      " + (!request ? "等待对方确认…" : stage === "pick" ? "选取 " + amount + " 名武将" :
       stage === "ban" ? "公共池禁用 " + amount + " 将   ·   红 1 → 蓝 2 → 红 1" : "按顺序选择   主帅 → 左先锋 → 右先锋")
   function names(arr) { return Array.from(arr || []).map(g => Lua.tr(g)).join("  ") }
+  Text {
+    x: 20; y: 57; visible: root.quick
+    color: "#ffdf9d"; font.pixelSize: 17
+    text: root.notice || (root.freeAssign ? "右键候选武将，或选中一张后点击「点将」替换" : "从自己的 14 名候选武将中选择 3 名出战")
+  }
   Column {
+    visible: !root.quick
     x: 20; y: 49; spacing: 4
     Repeater {
       model: [root.ours, root.theirs]
@@ -84,7 +119,7 @@ GraphicsBox {
       transformOrigin: Item.TopLeft
       scale: root.display.length > 16 ? 0.73 : 1
       x: (area.width - implicitWidth * scale) / 2
-      columns: 8
+      columns: root.quick ? 7 : 8
       spacing: 5
       Repeater {
         model: root.display
@@ -106,7 +141,7 @@ GraphicsBox {
             else if (a.length < root.amount) a.push(modelData)
             root.picks = a
           }
-          onRightClicked: Ltk.roomScene.showInfoPopup(
+          onRightClicked: root.freeAssign ? root.assign(root.display.indexOf(modelData)) : Ltk.roomScene.showInfoPopup(
             Qt.createComponent("LunarLtk.Pages.InfoPopups","GeneralDetail"),{generals:[modelData]})
           Rectangle {
             visible: parent.chosenInBox
@@ -123,9 +158,15 @@ GraphicsBox {
     }
   }
   Text {
-    x: 22; y: 427; width: 510; elide: Text.ElideRight
+    x: 22; y: 427; width: root.freeAssign ? 390 : 510; elide: Text.ElideRight
     font.pixelSize: 17; color: "#ffe4a1"
     text: picks.length + " / " + amount + "     " + root.names(picks)
+  }
+  MetroButton {
+    visible: root.freeAssign
+    x: 422; y: 416; width: 108; text: "点将"
+    enabled: !!root.request && root.picks.length > 0
+    onClicked: root.assign(root.display.indexOf(root.picks[root.picks.length-1]))
   }
   MetroButton {
     x: 540; y: 416; width: 110; text: "查看详情"

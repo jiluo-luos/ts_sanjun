@@ -6,6 +6,16 @@ assert(not pcall(S.restore,{table.unpack(pool,1,63)}, {},yes,true))
 assert(not pcall(S.import,"TS1-invalid",yes))
 assert(table.concat(S.pick({"a","b","c"},{"c","c","d"},3))=="cab")
 assert(S.minimum("ts_standard")==20 and S.minimum("ts_mode")==24 and S.minimum("ts_bo5")==64)
+assert(S.minimum("ts_quick")==28)
+local hands=S.quickDeal({table.unpack(pool,1,28)})
+assert(#hands[1]==14 and #hands[2]==14 and #S.without(hands[1],hands[2])==14)
+assert(not pcall(S.quickDeal,{table.unpack(pool,1,27)}))
+local swap={hands[2][1],"invalid",hands[2][1]}
+local function allowed(id) return id==hands[2][1] end
+assert(S.lineup(hands[1],swap,false,allowed)[1]==hands[1][1])
+local changed=S.lineup(hands[1],swap,true,allowed)
+assert(changed[1]==hands[2][1] and changed[2]==hands[1][1] and changed[3]==hands[1][2])
+assert(S.lineup(hands[2],swap,true,allowed)[1]==changed[1])
 local function series(wins,oldFirst)
   local s=S.restore(pool,{},yes,true)
   for i,winner in ipairs(wins) do

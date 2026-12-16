@@ -34,11 +34,27 @@ function M.plan(first)
   return {1,2,2,2,2,2,2,2,2,2,1}
 end
 
+function M.quickDeal(cards)
+  assert(#cards==28)
+  return {{table.unpack(cards,1,14)},{table.unpack(cards,15,28)}}
+end
+
+function M.lineup(pool,reply,free,usable)
+  if not free or type(reply)~="table" then return M.pick(pool,reply,3) end
+  local allowed={table.unpack(pool)}
+  for i=1,3 do
+    local id=reply[i]
+    if type(id)=="string" and usable(id) then allowed[#allowed+1]=id end
+  end
+  return M.pick(allowed,reply,3)
+end
+
 function M.banPlan(red)
   return {{red,1},{3-red,2},{red,1}}
 end
 
 function M.poolSize(mode,first)
+  if mode=="ts_quick" then return 28 end
   if mode=="ts_standard" then return 20 end
   return first and 24 or 10
 end

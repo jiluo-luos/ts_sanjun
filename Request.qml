@@ -9,6 +9,8 @@ Item {
   visible: false
   signal shown()
   signal finished()
+  property bool quick
+  property bool freeAssign
   property string stage
   property int amount
   property int slot

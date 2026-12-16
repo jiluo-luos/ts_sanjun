@@ -97,6 +97,8 @@ local function logic()
     local leaders={self.teams[1][1],self.teams[2][1]}
     local first=#s.history==0
     local mode=r:getSettings("gameMode")
+    local quick=mode=="ts_quick"
+    local free=quick and r:getSettings("enableFreeAssign")==true
     local public,new,bans,lines={},{{},{}},{},{}
     local pools={table.simpleClone(s.bench[1]),table.simpleClone(s.bench[2])}
     for i=1,S.poolSize(mode,first) do public[i]=table.remove(r.general_pile) end
@@ -110,42 +112,54 @@ local function logic()
       req.receive_decode=false
       for _,k in ipairs(slots) do
         req:setData(leaders[k],{component={url="packages/ts_sanjun/Request.qml",
-          prop={display=kind=="deploy" and options[k] or display,banned=bans,stage=kind,amount=n,candidates=options[k],ours=pools[k],theirs=pools[3-k],
+          prop={quick=quick,freeAssign=free,display=kind=="deploy" and options[k] or display,banned=bans,stage=kind,amount=n,candidates=options[k],ours=pools[k],theirs=quick and {} or pools[3-k],
             slot=k,isRed=k==s.red,matchNo=#s.history+1,score=s.score}}})
       end
       req:ask()
       local result={}
       for _,k in ipairs(slots) do
         local reply=req:getResult(leaders[k])
-        result[k]=S.pick(options[k],type(reply)=="table" and reply.picks,n)
+        local ids=type(reply)=="table" and reply.picks
+        if quick then
+          result[k]=S.lineup(options[k],ids,free,function(id) return Fk:canUseGeneral(id) end)
+        else
+          result[k]=S.pick(options[k],ids,n)
+        end
       end
       return result
     end
     r:setBanner("tsSeats",{s.red,s.score[1],s.score[2]})
-    if mode~="ts_standard" then
-      for _,step in ipairs(S.banPlan(s.red)) do
-        local actor,n=step[1],step[2]
+    if quick then
+      pools=S.quickDeal(public)
+    else
+      if mode~="ts_standard" then
+        for _,step in ipairs(S.banPlan(s.red)) do
+          local actor,n=step[1],step[2]
+          r:setBanner("@&ts_public",public)
+          local ids=request({actor},"ban",n,{public,public})[actor]
+          for _,id in ipairs(ids) do table.insert(bans,id) end
+          public=S.without(public,ids)
+          r:setBanner("@&ts_banned",table.simpleClone(bans))
+        end
+      end
+      local k=3-s.red
+      for _,n in ipairs(S.plan(first)) do
         r:setBanner("@&ts_public",public)
-        local ids=request({actor},"ban",n,{public,public})[actor]
-        for _,id in ipairs(ids) do table.insert(bans,id) end
+        local ids=request({k},"pick",n,{public,public})[k]
+        for _,id in ipairs(ids) do
+          table.insert(pools[k],id)
+          table.insert(new[k],id)
+        end
         public=S.without(public,ids)
-        r:setBanner("@&ts_banned",table.simpleClone(bans))
+        r:setBanner(k==s.red and "@&ts_red" or "@&ts_blue",pools[k])
+        k=3-k
       end
+      r:setBanner("@&ts_public",0)
     end
-    local k=3-s.red
-    for _,n in ipairs(S.plan(first)) do
-      r:setBanner("@&ts_public",public)
-      local ids=request({k},"pick",n,{public,public})[k]
-      for _,id in ipairs(ids) do
-        table.insert(pools[k],id)
-        table.insert(new[k],id)
-      end
-      public=S.without(public,ids)
-      r:setBanner(k==s.red and "@&ts_red" or "@&ts_blue",pools[k])
-      k=3-k
-    end
-    r:setBanner("@&ts_public",0)
     lines=request({1,2},"deploy",3,pools)
+    if free then
+      for _,teamIds in ipairs(lines) do r.general_pile=S.without(r.general_pile,teamIds) end
+    end
     for i=1,2 do
       for j,p in ipairs(self.teams[i]) do r:setPlayerGeneral(p,lines[i][j],true,true) end
     end
@@ -202,7 +216,7 @@ local function logic()
   return L
 end
 
-for _,name in ipairs({"ts_mode","ts_standard","ts_bo5"}) do
+for _,name in ipairs({"ts_mode","ts_standard","ts_bo5","ts_quick"}) do
 local mode=fk.CreateGameMode{
   name=name,playerNums={2},logic=logic,rule="#ts_rule&",
   friend_enemy_judge=function(_,a,b) return red(a)==red(b) end,
@@ -230,6 +244,8 @@ pack:addGameMode(mode)
 end
 Fk:loadTranslationTable{
   ts_sanjun="统帅三军",ts_mode="BP统帅",ts_settings="首局随机分边，导入进程码后请选择房主在上局的赛事座号。",
+  ts_quick="快速战统率",
+  [":ts_quick"]="双方随机分边，各发 14 将，直接选主帅、左先锋、右先锋。房主开启自由选将后可点将。",
   ts_standard="标准统帅",ts_bo5="赛事统帅 · BO5",
   ts_first="一号座",ts_second="二号座",ts_code="赛事进程码（新赛事请清空）",["#ts_rule&"]="统帅三军",
   [":ts_standard"]="20 将轮选，不禁将。随机分边，蓝先选，红主帅先动。",

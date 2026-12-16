@@ -1,6 +1,8 @@
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
-if (!(Test-Path "$root\lua54.dll")) { $root = Join-Path $root FreeKill-release }
+if (!(Test-Path "$root\lua54.dll")) {
+  $root = @("FreeKill-release崭新出品","FreeKill-release") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path "$_\lua54.dll" } | Select-Object -First 1
+}
 $env:PATH="$root;$env:PATH"
 Add-Type @"
 using System;
